@@ -1,0 +1,70 @@
+{\rtf1\ansi\deff0\uc1
+{\fonttbl{\f0\fswiss Arial;}}
+\viewkind4\lang1033\f0\fs24
+\pard\qc\fs36\b Physio Session Attendance Tracker\par
+\fs28 How the Application Works\b0\par
+\pard\qc\fs20 User workflow and data flow\par
+\pard\fs24\par
+\b 1. Application overview\b0\par
+The application helps a physiotherapy clinic track attendance at treatment sessions. A doctor manages patient accounts and session schedules. Patients sign in to check in to sessions they are enrolled in. The doctor reviews attendance reports and patient feedback.\par
+\par
+The browser interface is built with React. It communicates with a FastAPI backend, which validates requests and reads or writes records in a SQLite database. The application has two roles: doctor and patient. Each role sees the parts of the application intended for that role.\par
+\par
+\b 2. First-time clinic setup\b0\par
+1. The clinic operator configures the app, database, clinic name, clinic time zone, and doctor bootstrap credentials.\par
+2. Database migrations create or update the SQLite tables.\par
+3. The bootstrap command creates the initial doctor account if one does not already exist.\par
+4. The doctor signs in using those credentials. The bootstrap command does not change an existing doctor's password.\par
+\par
+\b 3. Doctor creates patient accounts\b0\par
+1. The doctor opens Patients & sessions and enters a patient's name, email, and temporary password.\par
+2. The backend validates the request and creates a patient account. Passwords are stored as secure hashes, not readable text.\par
+3. The patient receives their sign-in details through a clinic-approved secure channel. The app does not send the temporary password automatically.\par
+4. The doctor can deactivate an account when access is no longer needed.\par
+\par
+\b 4. Doctor schedules sessions and enrolls patients\b0\par
+1. The doctor enters a session name, start time, end time, and the patients who should attend.\par
+2. The backend stores the session and its patient enrollments in SQLite. Session times are handled with the clinic's configured time zone.\par
+3. The doctor can edit a scheduled session or cancel it. Cancelled sessions are excluded from attendance reporting.\par
+\par
+\b 5. Patient signs in and checks in\b0\par
+1. The patient signs in with their own email and password.\par
+2. The patient sees sessions for which they are enrolled, along with the session time in the clinic's local time zone.\par
+3. When the check-in window is open, the patient selects Check in.\par
+4. The backend verifies the patient's role, enrollment, session status, and allowed check-in time. It records the check-in once; repeating the request does not create a second attendance record.\par
+5. The patient sees the present status and the visit in Attendance history. Patients can only access their own attendance information.\par
+\par
+\b 6. Weekly attendance reporting\b0\par
+1. The scheduler runs inside the FastAPI application. Run one API process so the weekly job is not duplicated.\par
+2. After a reporting week closes, the scheduler prepares the prior week's report at 08:00 Monday in the clinic time zone. The scheduler checks periodically, so preparation may occur on its next check after 08:00.\par
+3. Sessions that have ended are closed out. Enrolled patients without a check-in are recorded as absent. Cancelled sessions are excluded.\par
+4. The doctor opens Weekly report to review sessions, present and absent totals, attendance rate, and check-in times. Reports use the clinic's local week boundaries.\par
+5. The doctor can correct an attendance status by entering a reason. Corrections are recorded in the audit history and the report reflects the updated status.\par
+6. If SMTP is configured, the doctor receives a report-ready email containing a sign-in link. The email does not include patient attendance details. Without SMTP settings, the report remains viewable in the app but no email is delivered.\par
+\par
+A report may not exist yet for a week that has not been prepared. The app displays an explanatory message until the scheduled report generation completes.\par
+\par
+\b 7. Patient feedback by voice\b0\par
+1. After checking in, the patient selects Give feedback.\par
+2. The patient chooses Urdu, Hindi, or English and reviews the notice explaining that audio will be sent to the configured processor.\par
+3. Recording is not enabled until the patient explicitly consents. The patient can stop the recording and review the result.\par
+4. When enabled by the clinic, the backend sends one request through LiteLLM's Responses API to the configured OpenAI gpt-6.3-astra model alias. The response includes source-language text and an English translation. The request asks the provider not to store the response. The patient can correct the English text or discard the draft.\par
+5. Nothing is submitted until the patient confirms. The confirmed English feedback is stored and can be viewed by the doctor under Patient feedback.\par
+\par
+Voice processing is disabled by default and requires server-side LiteLLM URL, gateway key, and model alias configuration. The specified limits are 3 gateway requests per patient per rolling 5 minutes and 10 per rolling 24 hours; dispatched failures count, and over-limit requests receive a retry time without being sent. Rate-limit accounting stores only the patient identifier and dispatch timestamp, with expired entries removed. Audio, transcripts, and translations are not persisted or cached; only non-sensitive model metadata may be cached in memory for up to 5 minutes. Before real patient recordings are processed, the clinic must approve the gateway, OpenAI model, privacy terms, retention behavior, and consent wording. The application does not retain audio or temporary source-language transcripts; the recording is held in memory for processing and cleared afterward.\par
+\par
+\b 8. Information and access safeguards\b0\par
+- Patients sign in to their own accounts and see only their own sessions and attendance.\par
+- Doctor-only actions include managing patients, sessions, reports, attendance corrections, and viewing submitted feedback.\par
+- Passwords are hashed. Login sessions use protected cookies and expire according to configuration.\par
+- Attendance, session, and confirmed feedback records are stored in the configured SQLite database.\par
+- Audio processing requires consent and remains unavailable unless explicitly configured.\par
+\par
+\b 9. Normal daily workflow at a glance\b0\par
+Doctor: sign in, create or update the patient roster, schedule sessions, and enroll patients.\par
+Patient: sign in, attend the scheduled session, check in during the allowed window, and optionally submit confirmed feedback.\par
+Doctor: review weekly attendance, follow up with absent patients, correct records with a reason when needed, and review submitted feedback.\par
+\par
+\b 10. Important operating notes\b0\par
+Use synthetic accounts and data when testing. Configure SMTP before expecting automatic emails. Keep the clinic time zone accurate. Do not enable external speech processing or submit real patient recordings until the clinic has approved the provider and consent process. Back up the SQLite database regularly and stop the API before restoring a backup.\par
+}

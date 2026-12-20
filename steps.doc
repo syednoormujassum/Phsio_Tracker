@@ -1,0 +1,74 @@
+{\rtf1\ansi\deff0\uc1
+{\fonttbl{\f0\fswiss Arial;}}
+\viewkind4\lang1033\f0\fs24
+\pard\qc\fs36\b Physio Session Attendance Tracker\par
+\fs28 Run and Test Steps\b0\par
+\pard\qc\fs20 React, FastAPI, and SQLite\par
+\pard\fs24\par
+\b 1. Install prerequisites\b0\par
+Install Python 3.12 or newer, Node.js LTS, and npm. These instructions assume macOS or a Unix-like terminal.\par
+\par
+\b 2. Open the project folder\b0\par
+Open Terminal and change to the project root, the folder containing package.json:\par
+\pard\li360\f0\fs22 cd /path/to/attendance_tracker\par
+\pard\fs24\par
+\b 3. Create and install the Python environment\b0\par
+Run these commands from the project root. Python packages are installed into backend/.venv.\par
+\pard\li360\f0\fs22 python3 -m venv backend/.venv\par
+backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt\par
+\pard\fs24\par
+\b 4. Install JavaScript dependencies\b0\par
+Run this from the project root:\par
+\pard\li360\f0\fs22 npm install\par
+\pard\fs24\par
+\b 5. Configure the application\b0\par
+Create a local environment file:\par
+\pard\li360\f0\fs22 cp .env.example .env\par
+\pard\fs24 Edit .env and set the following values:\par
+\pard\li360\f0\fs22 SESSION_SECRET=replace-with-a-random-secret-at-least-32-characters-long\par
+DOCTOR_BOOTSTRAP_EMAIL=doctor@example.com\par
+DOCTOR_BOOTSTRAP_PASSWORD=choose-a-strong-unique-password\par
+CLINIC_NAME=Your Clinic Name\par
+CLINIC_TIME_ZONE=Asia/Karachi\par
+\pard\fs24\li0 Generate a secure session secret by running openssl rand -hex 32 and paste the 64-character result after SESSION_SECRET=. Use the clinic's actual IANA time-zone name. Keep .env private and do not commit it. The default database is data/attendance.sqlite; change DATABASE_PATH in .env if needed.\par
+\par
+Weekly email notifications require valid SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM settings. Without SMTP configuration, reports can be viewed in the app but no email is delivered.\par
+\par
+Voice processing is disabled by default. Keep SPEECH_PROVIDER=disabled unless the clinic approves the gateway, provider terms, data retention and region, model quality, and patient consent notice. To enable a local LiteLLM gateway, set SPEECH_PROVIDER=litellm, LITELLM_BASE_URL, LITELLM_API_KEY (the LiteLLM gateway key), and LITELLM_MODEL=gpt-6.3-astra in .env. Configure LiteLLM to route that alias to OpenAI's gpt-6.3-astra model and allow /v1/responses. Keep the OpenAI key in the gateway; do not put it in the browser or application. For production, use an HTTPS gateway and disable request/response body logging and caching in the gateway.\par
+\par
+\b 6. Create the database and initial doctor account\b0\par
+Run these from the project root after saving .env:\par
+\pard\li360\f0\fs22 npm run db:migrate\par
+npm run db:bootstrap\par
+\pard\fs24\li0 The bootstrap command creates the first doctor account. It is safe to run again after an account already exists.\par
+\par
+\b 7. Start the application\b0\par
+From the project root, run:\par
+\pard\li360\f0\fs22 npm run dev\par
+\pard\fs24\li0 Keep this terminal open while using the app. Open http://localhost:5173 in a browser. The React frontend runs on port 5173 and the FastAPI backend runs on port 3000.\par
+\par
+\b 8. Use the application\b0\par
+1. Sign in as the doctor using DOCTOR_BOOTSTRAP_EMAIL and DOCTOR_BOOTSTRAP_PASSWORD from .env.\par
+2. Open Patients & sessions and create a patient. Set a temporary password of at least 12 characters and share it with the patient through a clinic-approved secure channel.\par
+3. Schedule a session, choose its start and end times, and enroll the patient.\par
+4. The patient opens the same application, signs in with their account, and checks in during the session's check-in window.\par
+5. The doctor opens Weekly report to review attendance. Weekly reports are prepared by the in-process scheduler after the reporting week closes, at 08:00 on Monday in the clinic time zone. Run one API process so the scheduler is not duplicated.\par
+6. Patients can open Give feedback after checking in. Voice recording requires consent and an enabled, clinic-approved speech processor. Each recording makes one gateway request; each patient is limited to 3 requests per rolling 5 minutes and 10 per rolling 24 hours. The doctor can check the configured model through the doctor-only /api/speech/provider-metadata endpoint.\par
+\par
+\b 9. Run the tests\b0\par
+Open a second terminal at the project root. Run the complete frontend and backend suite:\par
+\pard\li360\f0\fs22 npm test\par
+\pard\fs24\li0 Run the cross-story attendance end-to-end API test:\par
+\pard\li360\f0\fs22 npm run test:e2e\par
+\pard\fs24\par
+\b 10. Stop or back up the application\b0\par
+To stop the development servers, return to the terminal running npm run dev and press Control+C.\par
+\par
+To create a SQLite backup, with the project configured, run from the project root:\par
+\pard\li360\f0\fs22 npm run db:backup\par
+\pard\fs24\li0 Restore only while the API is stopped. Supply the backup file path:\par
+\pard\li360\f0\fs22 npm run db:restore -- /path/to/attendance-backup.sqlite\par
+\pard\fs24\par
+\b Troubleshooting\b0\par
+If a port is already in use, stop the other application using that port before starting this app. If login fails, confirm that migrations and bootstrap completed and that the email/password match .env. If the doctor account already exists, bootstrap will not replace its password. If weekly email is unavailable, verify SMTP settings; the report should still be viewable in the app.\par
+}

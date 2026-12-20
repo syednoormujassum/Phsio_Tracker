@@ -1,0 +1,20 @@
+{
+  "name": "physio-attendance-tracker",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"cd backend && .venv/bin/python -m app.main\" \"npm run dev --workspace frontend\"",
+    "test": "npm run test --workspace frontend && cd backend && .venv/bin/pytest",
+    "test:e2e": "cd backend && .venv/bin/pytest tests/integration/test_attendance_e2e.py",
+    "db:migrate": "cd backend && .venv/bin/python -m app.cli migrate",
+    "db:bootstrap": "cd backend && .venv/bin/python -m app.cli bootstrap",
+    "db:backup": "cd backend && .venv/bin/python -m app.cli backup",
+    "db:restore": "cd backend && .venv/bin/python -m app.cli restore"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

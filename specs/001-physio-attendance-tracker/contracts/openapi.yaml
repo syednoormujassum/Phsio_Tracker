@@ -1,0 +1,643 @@
+openapi: 3.1.0
+info:
+  title: Physio Session Attendance API
+  version: 1.0.0
+  description: >
+    MVP contract for patient attendance, doctor administration, weekly reports,
+    and reviewed multilingual session feedback.
+servers:
+  - url: /api
+security:
+  - sessionCookie: []
+paths:
+  /auth/login:
+    post:
+      security: []
+      summary: Sign in as a registered patient or doctor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Authenticated; establishes a secure session cookie.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/logout:
+    post:
+      summary: End the current authenticated session
+      responses:
+        "204": { description: Session ended and cookie cleared. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me:
+    get:
+      summary: Return the current account and role
+      responses:
+        "200":
+          description: Current user's minimal profile.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /clinic:
+    get:
+      summary: Read the clinic's display name and configured time zone (doctor only)
+      responses:
+        "200":
+          description: Minimal clinic configuration needed for report display.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClinicConfig" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /patient/sessions:
+    get:
+      summary: List the current patient's enrolled sessions
+      parameters:
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+      responses:
+        "200":
+          description: Patient's enrolled sessions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PatientSessionList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /sessions:
+    get:
+      summary: List sessions (doctor only)
+      parameters:
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+      responses:
+        "200":
+          description: Sessions and enrolled-patient counts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Create a session and its initial patient roster (doctor only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionInput" }
+      responses:
+        "201":
+          description: Session created with its patient roster.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /sessions/{sessionId}:
+    patch:
+      summary: Update, reschedule, or cancel a session (doctor only)
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionUpdate" }
+      responses:
+        "200":
+          description: Updated session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /sessions/{sessionId}/check-ins:
+    post:
+      summary: Check in the current enrolled patient
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "201":
+          description: Present attendance recorded with check-in time.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckIn" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Already checked in, session cancelled, or check-in unavailable. }
+  /patient/attendance:
+    get:
+      summary: Read the current patient's attendance history
+      parameters:
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+      responses:
+        "200":
+          description: Only the authenticated patient's attendance records and totals.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AttendanceHistory" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /patients:
+    get:
+      summary: List patient accounts (doctor only)
+      responses:
+        "200":
+          description: Patient directory with minimal profile fields.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PatientDirectory" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Create a patient account (doctor only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PatientInput" }
+      responses:
+        "201":
+          description: Patient account created; password hash and temporary password are not returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Patient" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /patients/{patientId}:
+    patch:
+      summary: Update or deactivate a patient account (doctor only)
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 160 }
+                active: { type: boolean }
+      responses:
+        "200": { description: Patient profile updated. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /patients/{patientId}/attendance:
+    get:
+      summary: Read patient attendance for a selected period (doctor only)
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+      responses:
+        "200":
+          description: Patient attendance totals and records.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PatientAttendanceSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /attendance/{attendanceId}:
+    patch:
+      summary: Correct an attendance status (doctor only)
+      parameters:
+        - name: attendanceId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status: { type: string, enum: [present, absent] }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Corrected status; audit entry written.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CorrectedAttendance" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reports/weekly/{weekStart}:
+    get:
+      summary: Read a weekly report (doctor only)
+      parameters:
+        - name: weekStart
+          in: path
+          required: true
+          description: Monday date in the clinic's local time zone.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Session-level patient attendance for the week.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WeeklyReport" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Report not yet prepared or week is invalid. }
+        "503": { description: Report preparation failed; safe error code included. }
+  /sessions/{sessionId}/feedback/transcriptions:
+    post:
+      summary: Transcribe and translate a patient audio draft without retaining audio
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio, consentForProcessing, recordingDurationMs]
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                  description: Audio of no more than two minutes; streamed for processing, not persisted.
+                consentForProcessing:
+                  type: boolean
+                  enum: [true]
+                  description: Patient confirms the displayed notice before audio is sent for processing.
+                recordingDurationMs:
+                  type: integer
+                  minimum: 1
+                  maximum: 120000
+                  description: Duration measured by the browser; recordings are capped at two minutes.
+                languageHint:
+                  type: string
+                  enum: [ur, hi, en]
+                  description: Optional hint; service may detect the spoken language.
+      responses:
+        "200":
+          description: Temporary recognized text for patient review; not saved as feedback.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TranscriptionDraft" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429":
+          description: Patient voice-processing limit reached; no gateway request was dispatched.
+          headers:
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+              description: Number of seconds before another request may be dispatched.
+        "413": { description: Recording exceeds the duration or size limit. }
+        "422": { description: Speech could not be recognized or translated. }
+        "503": { description: Speech processing is unavailable; retry is safe. }
+  /speech/provider-metadata:
+    get:
+      summary: Read non-sensitive speech-provider metadata (doctor only)
+      responses:
+        "200":
+          description: Provider status and configured model availability; no credentials or patient data.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  provider: { type: string }
+                  model: { type: string }
+                  modelAvailable: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: Provider metadata could not be retrieved. }
+  /sessions/{sessionId}/feedback:
+    post:
+      summary: Submit patient-confirmed English feedback
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceLanguage, englishText]
+              properties:
+                sourceLanguage: { type: string, enum: [ur, hi, en] }
+                englishText: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        "201":
+          description: Feedback saved and linked to the attended session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Feedback" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    get:
+      summary: Read feedback for a session (doctor or the submitting patient)
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: English feedback only; no audio or source transcript.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { type: string }
+    PatientId:
+      name: patientId
+      in: path
+      required: true
+      schema: { type: string }
+    FromDate:
+      name: from
+      in: query
+      required: false
+      schema: { type: string, format: date }
+    ToDate:
+      name: to
+      in: query
+      required: false
+      schema: { type: string, format: date }
+  schemas:
+    CurrentUser:
+      type: object
+      required: [id, role, displayName]
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [doctor, patient] }
+        displayName: { type: string }
+    ClinicConfig:
+      type: object
+      required: [name, timeZone]
+      properties:
+        name: { type: string }
+        timeZone: { type: string }
+    PatientInput:
+      type: object
+      required: [displayName, email, temporaryPassword]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 160 }
+        email: { type: string, format: email }
+        temporaryPassword: { type: string, minLength: 12 }
+    SessionInput:
+      type: object
+      required: [title, startsAt, endsAt, patientIds]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        checkInOpensAt:
+          type: string
+          format: date-time
+          description: Defaults to 30 minutes before startsAt.
+        checkInClosesAt:
+          type: string
+          format: date-time
+          description: Defaults to endsAt.
+        patientIds:
+          type: array
+          items: { type: string }
+    SessionUpdate:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        checkInOpensAt: { type: string, format: date-time }
+        checkInClosesAt: { type: string, format: date-time }
+        patientIds:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [scheduled, cancelled] }
+    TranscriptionDraft:
+      type: object
+      required: [sourceLanguage, sourceText, englishText]
+      properties:
+        sourceLanguage: { type: string, enum: [ur, hi, en] }
+        sourceText: { type: string }
+        englishText: { type: string }
+    Patient:
+      type: object
+      required: [id, role, email, displayName, active]
+      properties:
+        id: { type: string }
+        role: { type: string, const: patient }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        active: { type: boolean }
+    PatientDirectory:
+      type: object
+      required: [patients]
+      properties:
+        patients:
+          type: array
+          items: { $ref: "#/components/schemas/Patient" }
+    Session:
+      type: object
+      required: [id, title, startsAt, endsAt, timeZone, checkInOpensAt, checkInClosesAt, status, enrolledCount, patients]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        timeZone: { type: string }
+        checkInOpensAt: { type: string, format: date-time }
+        checkInClosesAt: { type: string, format: date-time }
+        status: { type: string, enum: [scheduled, cancelled] }
+        enrolledCount: { type: integer, minimum: 0 }
+        patients:
+          type: array
+          items:
+            type: object
+            required: [id, displayName]
+            properties:
+              id: { type: string }
+              displayName: { type: string }
+    SessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+    PatientSessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [id, title, startsAt, endsAt, timeZone, status, checkInOpensAt, checkInClosesAt]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+              timeZone: { type: string }
+              status: { type: string, enum: [scheduled, cancelled] }
+              checkInOpensAt: { type: string, format: date-time }
+              checkInClosesAt: { type: string, format: date-time }
+              attendanceId: { type: [string, "null"] }
+              attendanceStatus: { type: [string, "null"], enum: [present, absent, null] }
+              checkInAt: { type: [string, "null"], format: date-time }
+    CheckIn:
+      type: object
+      required: [sessionId, status, checkInAt]
+      properties:
+        sessionId: { type: string }
+        status: { type: string, const: present }
+        checkInAt: { type: string, format: date-time }
+    AttendanceRecord:
+      type: object
+      required: [id, sessionId, title, startsAt, timeZone, status]
+      properties:
+        id: { type: string }
+        sessionId: { type: string }
+        title: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        timeZone: { type: string }
+        status: { type: string, enum: [present, absent] }
+        checkInAt: { type: [string, "null"], format: date-time }
+    AttendanceTotals:
+      type: object
+      required: [sessions, present, absent, rate]
+      properties:
+        sessions: { type: integer }
+        present: { type: integer }
+        absent: { type: integer }
+        rate: { type: number }
+    AttendanceHistory:
+      type: object
+      required: [records, totals]
+      properties:
+        records:
+          type: array
+          items: { $ref: "#/components/schemas/AttendanceRecord" }
+        totals: { $ref: "#/components/schemas/AttendanceTotals" }
+    PatientAttendanceSummary:
+      allOf:
+        - type: object
+          required: [patient]
+          properties:
+            patient:
+              type: object
+              required: [id, displayName]
+              properties:
+                id: { type: string }
+                displayName: { type: string }
+        - { $ref: "#/components/schemas/AttendanceHistory" }
+    CorrectedAttendance:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [present, absent] }
+    WeeklyReport:
+      type: object
+      required: [id, weekStart, weekEnd, status, emailStatus, sessions, totals]
+      properties:
+        id: { type: string }
+        weekStart: { type: string, format: date }
+        weekEnd: { type: string, format: date }
+        status: { type: string, const: ready }
+        emailStatus: { type: string, enum: [pending, sent, failed] }
+        lastErrorCode: { type: [string, "null"] }
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [id, title, startsAt, endsAt, timeZone, patients]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+              timeZone: { type: string }
+              patients:
+                type: array
+                items:
+                  type: object
+                  required: [patientId, displayName, status]
+                  properties:
+                    patientId: { type: string }
+                    displayName: { type: string }
+                    attendanceId: { type: [string, "null"] }
+                    status: { type: string, enum: [present, absent] }
+                    checkInAt: { type: [string, "null"], format: date-time }
+        totals:
+          type: object
+          required: [sessions, patients, present, absent, rate]
+          properties:
+            sessions: { type: integer }
+            patients: { type: integer }
+            present: { type: integer }
+            absent: { type: integer }
+            rate: { type: number }
+    Feedback:
+      type: object
+      required: [id, patientId, sessionId, sourceLanguage, englishText]
+      properties:
+        id: { type: string }
+        patientId: { type: string }
+        sessionId: { type: string }
+        sourceLanguage: { type: string, enum: [ur, hi, en] }
+        englishText: { type: string }
+    FeedbackList:
+      type: object
+      required: [feedback]
+      properties:
+        feedback:
+          type: array
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/Feedback" }
+              - type: object
+                properties:
+                  createdAt: { type: string, format: date-time }
+  responses:
+    BadRequest:
+      description: Invalid or incomplete input.
+    Unauthorized:
+      description: Sign-in is required or the session has expired.
+    Forbidden:
+      description: The current role or account does not have access.
+    NotFound:
+      description: Resource not found or not available to the current account.
+    RateLimited:
+      description: Too many sign-in attempts; retry later.

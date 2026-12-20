@@ -1,0 +1,1 @@
+"""Self-hosted Streamlit client for the FastAPI attendance service."""
